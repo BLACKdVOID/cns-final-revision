@@ -547,6 +547,25 @@ body {
   border-top-color: var(--green);
 }
 
+.pdf-page-frame {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pdf-page-img {
+  width: 100%;
+  max-width: 860px;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+
 .written-header {
   display: flex;
   flex-wrap: wrap;
@@ -1138,6 +1157,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     writtenGradeFilter: "all",
     blurting: false,
     cardBlurting: {},
+    cardTextMode: {},
     hiddenMnemonic: {},
     mcqFilter: "all",
     showAllExp: false,
@@ -1375,9 +1395,24 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     return g === "A" ? 0 : g === "B" ? 1 : 2;
   }
 
+  function getPageImagePath(pageStr) {
+    const num = parseInt(String(pageStr || "1"), 10);
+    const padded = String(num).padStart(2, "0");
+    return `pages/p${padded}.webp`;
+  }
+
   function renderWrittenCard(w) {
     const isMem = !!saved.memorized[w.id];
     const isCardBlur = ui.blurting || !!ui.cardBlurting[w.id];
+    const isTextMode = isCardBlur || !!ui.cardTextMode[w.id];
+    const bodyHtml = isTextMode
+      ? `<div class="written-body ${isCardBlur ? "blurting-active" : ""}">
+          ${renderWrittenBlocks(w.blocks)}
+        </div>`
+      : `<div class="pdf-page-frame">
+          <img src="${getPageImagePath(w.page)}" alt="صفحة ${escapeHtml(w.page)} - ${escapeHtml(w.title)}" loading="lazy" class="pdf-page-img" />
+        </div>`;
+
     return `
       <article class="written-card ${isMem ? "memorized" : ""}" data-wid="${w.id}">
         <div class="written-header">
@@ -1387,6 +1422,9 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
             <span class="mod-tag mod-${w.module}">${w.module.toUpperCase()}</span>
           </div>
           <div class="pill-group">
+            <button class="btn btn-sm" data-toggle-view="${w.id}">
+              ${isTextMode ? "📄 المذكرة الأصلية" : "✍️ نصي"}
+            </button>
             <button class="btn btn-sm ${isCardBlur ? "btn-warning" : ""}" data-card-blur="${w.id}">
               ${isCardBlur ? "👁️ إظهار الكلمات" : "🧠 تسميع"}
             </button>
@@ -1396,9 +1434,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
           </div>
         </div>
         <h3 class="written-q">${escapeHtml(w.title)}</h3>
-        <div class="written-body ${isCardBlur ? "blurting-active" : ""}">
-          ${renderWrittenBlocks(w.blocks)}
-        </div>
+        ${bodyHtml}
         ${renderMnemonic(w.mnemonic, w.id)}
       </article>
     `;
@@ -1832,6 +1868,19 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
       saved.memorized[wid] = !saved.memorized[wid];
       if (!saved.memorized[wid]) delete saved.memorized[wid];
       saveState();
+      render();
+      return;
+    }
+
+    const toggleViewBtn = t.closest("[data-toggle-view]");
+    if (toggleViewBtn) {
+      const wid = toggleViewBtn.getAttribute("data-toggle-view");
+      if (ui.cardBlurting[wid]) {
+        ui.cardBlurting[wid] = false;
+        ui.cardTextMode[wid] = false;
+      } else {
+        ui.cardTextMode[wid] = !ui.cardTextMode[wid];
+      }
       render();
       return;
     }
