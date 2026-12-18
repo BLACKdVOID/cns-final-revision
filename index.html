@@ -1404,7 +1404,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
   function renderWrittenCard(w) {
     const isMem = !!saved.memorized[w.id];
     const isCardBlur = ui.blurting || !!ui.cardBlurting[w.id];
-    const isTextMode = isCardBlur || !!ui.cardTextMode[w.id];
+    const isTextMode = isCardBlur || (ui.cardTextMode[w.id] !== undefined ? ui.cardTextMode[w.id] : !!saved.preferTextMode);
     const bodyHtml = isTextMode
       ? `<div class="written-body ${isCardBlur ? "blurting-active" : ""}">
           ${renderWrittenBlocks(w.blocks)}
@@ -1599,6 +1599,9 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
           <button class="pill ${ui.writtenGradeFilter === "C" ? "active" : ""}" data-wgrade="C">Grade C (9)</button>
         </div>
         <div class="pill-group">
+          <button class="btn ${saved.preferTextMode ? "btn-primary" : ""}" id="btnToggleGlobalText">
+            ${saved.preferTextMode ? "📄 الكل: صورة المذكرة" : "✍️ الكل: نص (للترجمة بالـ Extension)"}
+          </button>
           <button class="btn ${ui.blurting ? "btn-warning" : ""}" id="btnToggleBlurting">
             ${ui.blurting ? "👁️ وضع التسميع مفعّل" : "🧠 وضع التسميع للكل"}
           </button>
@@ -1634,6 +1637,9 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
             <button class="pill ${ui.writtenGradeFilter === "C" ? "active" : ""}" data-wgrade="C">C</button>
           </div>
           <div class="pill-group">
+            <button class="btn ${saved.preferTextMode ? "btn-primary" : ""}" id="btnToggleGlobalText">
+              ${saved.preferTextMode ? "📄 الكل: صورة المذكرة" : "✍️ الكل: نص (للترجمة بالـ Extension)"}
+            </button>
             <button class="btn ${ui.blurting ? "btn-warning" : ""}" id="btnToggleBlurting">
               ${ui.blurting ? "👁️ وضع التسميع مفعّل" : "🧠 وضع التسميع للكل"}
             </button>
@@ -1847,6 +1853,14 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     const wgBtn = t.closest("[data-wgrade]");
     if (wgBtn) {
       ui.writtenGradeFilter = wgBtn.getAttribute("data-wgrade");
+      render();
+      return;
+    }
+
+    if (t.closest("#btnToggleGlobalText")) {
+      saved.preferTextMode = !saved.preferTextMode;
+      ui.cardTextMode = {};
+      saveState();
       render();
       return;
     }
