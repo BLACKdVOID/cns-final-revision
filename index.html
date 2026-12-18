@@ -1422,6 +1422,8 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
             <span class="mod-tag mod-${w.module}">${w.module.toUpperCase()}</span>
           </div>
           <div class="pill-group">
+            <button class="btn btn-sm" data-copy-w="${w.id}" title="نسخ نص الصفحة">📋 نسخ</button>
+            <button class="btn btn-sm" data-translate-w="${w.id}" title="ترجمة النص في Google Translate">🌐 ترجمة</button>
             <button class="btn btn-sm" data-toggle-view="${w.id}">
               ${isTextMode ? "📄 المذكرة الأصلية" : "✍️ نصي"}
             </button>
@@ -1869,6 +1871,33 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
       if (!saved.memorized[wid]) delete saved.memorized[wid];
       saveState();
       render();
+      return;
+    }
+
+    const copyWBtn = t.closest("[data-copy-w]");
+    if (copyWBtn) {
+      const wid = copyWBtn.getAttribute("data-copy-w");
+      const w = WRITTEN_LIST.find((x) => x.id === wid);
+      if (w) {
+        const text = `${w.title}\n\n${plainOfBlocks(w.blocks)}`;
+        navigator.clipboard?.writeText(text).then(() => {
+          const orig = copyWBtn.textContent;
+          copyWBtn.textContent = "✓ تم النسخ";
+          setTimeout(() => (copyWBtn.textContent = orig), 1400);
+        });
+      }
+      return;
+    }
+
+    const trWBtn = t.closest("[data-translate-w]");
+    if (trWBtn) {
+      const wid = trWBtn.getAttribute("data-translate-w");
+      const w = WRITTEN_LIST.find((x) => x.id === wid);
+      if (w) {
+        const text = `${w.title}\n\n${plainOfBlocks(w.blocks)}`.slice(0, 4500);
+        const url = `https://translate.google.com/?sl=en&tl=ar&text=${encodeURIComponent(text)}&op=translate`;
+        window.open(url, "_blank", "noopener");
+      }
       return;
     }
 
