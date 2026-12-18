@@ -962,6 +962,57 @@ mark.kw {
 }
 .scroll-top-btn:hover { background: var(--accent); color: #06101f; }
 
+/* Built-in Selection Translator Popup */
+.sel-tr-popup {
+  position: fixed;
+  z-index: 90;
+  background: var(--bg-card);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: var(--shadow);
+  max-width: 320px;
+  min-width: 140px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.sel-tr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sel-tr-btn {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #06101f;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sel-tr-link {
+  color: var(--accent);
+  font-size: 0.78rem;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.sel-tr-result {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  direction: rtl;
+  text-align: right;
+  font-weight: 700;
+  color: var(--green);
+  line-height: 1.5;
+}
+
 .footer {
   text-align: center;
   padding: 22px 16px;
@@ -1406,7 +1457,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     const isCardBlur = ui.blurting || !!ui.cardBlurting[w.id];
     const isTextMode = isCardBlur || (ui.cardTextMode[w.id] !== undefined ? ui.cardTextMode[w.id] : !!saved.preferTextMode);
     const bodyHtml = isTextMode
-      ? `<div class="written-body ${isCardBlur ? "blurting-active" : ""}">
+      ? `<div class="written-body ${isCardBlur ? "blurting-active" : ""}" lang="en" dir="ltr">
           ${renderWrittenBlocks(w.blocks)}
         </div>`
       : `<div class="pdf-page-frame">
@@ -1435,7 +1486,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
             </button>
           </div>
         </div>
-        <h3 class="written-q">${escapeHtml(w.title)}</h3>
+        <h3 class="written-q" lang="en" dir="ltr">${escapeHtml(w.title)}</h3>
         ${bodyHtml}
         ${renderMnemonic(w.mnemonic, w.id)}
       </article>
@@ -1465,8 +1516,8 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
 
     return `
       <article class="mcq-card" data-uid="${q.uid}">
-        <div class="mcq-q">${index + 1}. (Q${q.num}) ${escapeHtml(q.q)}</div>
-        <div class="mcq-options">${optsHtml}</div>
+        <div class="mcq-q" lang="en" dir="ltr">${index + 1}. (Q${q.num}) ${escapeHtml(q.q)}</div>
+        <div class="mcq-options" lang="en" dir="ltr">${optsHtml}</div>
         ${
           showExp
             ? `<div class="exp-box">
@@ -2016,6 +2067,59 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   }
+
+  // Built-in instant selection translator (works with or without browser extensions)
+  const trPopup = document.createElement("div");
+  trPopup.className = "sel-tr-popup hidden";
+  document.body.appendChild(trPopup);
+
+  document.addEventListener("mouseup", (e) => {
+    if (trPopup.contains(e.target)) return;
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const txt = sel ? sel.toString().trim() : "";
+      if (!txt || txt.length < 2 || txt.length > 500 || !/[A-Za-z]/.test(txt)) {
+        trPopup.classList.add("hidden");
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      const top = Math.min(window.innerHeight - 130, Math.max(12, rect.bottom + 8));
+      const left = Math.min(window.innerWidth - 330, Math.max(12, rect.left));
+      trPopup.style.top = `${top}px`;
+      trPopup.style.left = `${left}px`;
+      trPopup.innerHTML = `
+        <div class="sel-tr-actions">
+          <button class="sel-tr-btn" id="selTrDo">🌐 ترجم فوراً</button>
+          <a class="sel-tr-link" href="https://context.reverso.net/translation/english-arabic/${encodeURIComponent(txt)}" target="_blank" rel="noopener">Reverso</a>
+        </div>
+        <div class="sel-tr-result hidden" id="selTrRes"></div>
+      `;
+      trPopup.classList.remove("hidden");
+
+      const doBtn = trPopup.querySelector("#selTrDo");
+      const resEl = trPopup.querySelector("#selTrRes");
+      doBtn.onclick = async () => {
+        resEl.classList.remove("hidden");
+        resEl.textContent = "جاري الترجمة...";
+        try {
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t&q=${encodeURIComponent(txt)}`;
+          const r = await fetch(url);
+          const data = await r.json();
+          const translated = (data[0] || []).map((x) => x[0]).join("");
+          resEl.textContent = translated || "تعذرت الترجمة";
+        } catch (_) {
+          resEl.textContent = "تعذر الاتصال بالمترجم — جرّب رابط Reverso";
+        }
+      };
+    }, 20);
+  });
+
+  document.addEventListener("mousedown", (e) => {
+    if (!trPopup.contains(e.target)) {
+      trPopup.classList.add("hidden");
+    }
+  });
 
   applyTheme();
   render();
