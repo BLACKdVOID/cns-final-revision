@@ -956,6 +956,82 @@ mark.kw {
   color: var(--red);
 }
 
+/* Single-Question Quiz Nav & Timer */
+.quiz-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.quiz-nav-bar.bottom {
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+
+.quiz-progress-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.quiz-remaining {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.q-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-family: "Inter", monospace;
+  font-weight: 800;
+  font-size: 0.85rem;
+  direction: ltr;
+  color: var(--accent);
+}
+
+.q-timer.timer-warn {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.q-timer.timer-danger {
+  background: var(--red-soft);
+  border-color: var(--red-solid);
+  color: var(--red);
+}
+
+.quiz-prog-wrap {
+  width: 100%;
+  height: 5px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.quiz-prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
 .lesson-nav {
   display: flex;
   justify-content: space-between;
@@ -1237,9 +1313,53 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     cardTextMode: {},
     hiddenMnemonic: {},
     mcqFilter: "all",
+    mcqSingleMode: true,
+    mcqIndex: 0,
     showAllExp: false,
     searchQuery: "",
   };
+
+  // Per-question live timer
+  let qTimerSec = 0;
+  let qTimerUid = null;
+  let qTimerPaused = false;
+  let qTimerInt = null;
+
+  function fmtTime(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function paintTimer() {
+    const el = document.getElementById("qTimerBadge");
+    if (!el) return;
+    el.textContent = `⏱️ ${fmtTime(qTimerSec)}${qTimerPaused ? " ✓" : ""}`;
+    el.classList.toggle("timer-warn", !qTimerPaused && qTimerSec >= 45 && qTimerSec < 90);
+    el.classList.toggle("timer-danger", !qTimerPaused && qTimerSec >= 90);
+  }
+
+  function syncQuestionTimer(uid, isAnswered) {
+    if (uid !== qTimerUid) {
+      qTimerUid = uid;
+      qTimerSec = 0;
+    }
+    qTimerPaused = !!isAnswered;
+    if (qTimerInt) clearInterval(qTimerInt);
+    qTimerInt = null;
+    if (uid && !qTimerPaused) {
+      qTimerInt = setInterval(() => {
+        qTimerSec += 1;
+        paintTimer();
+      }, 1000);
+    }
+    setTimeout(paintTimer, 0);
+  }
+
+  function stopQuestionTimer() {
+    if (qTimerInt) clearInterval(qTimerInt);
+    qTimerInt = null;
+  }
 
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", saved.theme || "dark");
@@ -1747,6 +1867,45 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
         return true;
       });
 
+      let mcqContentHtml = "";
+      if (!filteredM.length) {
+        stopQuestionTimer();
+        mcqContentHtml = `<p style="color:var(--text-muted)">لا توجد أسئلة مطابقة لهذا الفلتر.</p>`;
+      } else if (ui.mcqSingleMode) {
+        if (ui.mcqIndex >= filteredM.length) ui.mcqIndex = filteredM.length - 1;
+        if (ui.mcqIndex < 0) ui.mcqIndex = 0;
+        const curQ = filteredM[ui.mcqIndex];
+        const remaining = filteredM.length - (ui.mcqIndex + 1);
+        const pct = Math.round(((ui.mcqIndex + 1) / filteredM.length) * 100);
+        const isFirst = ui.mcqIndex === 0;
+        const isLast = ui.mcqIndex === filteredM.length - 1;
+        syncQuestionTimer(curQ.uid, !!saved.mcqAnswers[curQ.uid]);
+
+        mcqContentHtml = `
+          <div class="quiz-nav-bar">
+            <div class="quiz-progress-info">
+              <span>السؤال ${ui.mcqIndex + 1} من ${filteredM.length}</span>
+              <span class="quiz-remaining">• متبقي ${remaining} سؤال</span>
+              <span class="q-timer" id="qTimerBadge">⏱️ ${fmtTime(qTimerSec)}</span>
+            </div>
+            <div class="pill-group">
+              <button class="btn btn-sm" data-mcq-step="-1" ${isFirst ? "disabled" : ""}>→ السابق</button>
+              <button class="btn btn-sm btn-primary" data-mcq-step="1" ${isLast ? "disabled" : ""}>${isLast ? "الأخير" : "التالي (Next) ←"}</button>
+            </div>
+          </div>
+          <div class="quiz-prog-wrap"><div class="quiz-prog-fill" style="width:${pct}%"></div></div>
+          ${renderMcqCard(curQ, ui.mcqIndex)}
+          <div class="quiz-nav-bar bottom">
+            <button class="btn" data-mcq-step="-1" ${isFirst ? "disabled" : ""}>→ السؤال السابق</button>
+            <span class="quiz-remaining">${remaining > 0 ? `متبقي ${remaining} سؤال` : "آخر سؤال في القائمة 🎉"}</span>
+            <button class="btn btn-primary" data-mcq-step="1" ${isLast ? "disabled" : ""}>${isLast ? "انتهيت ✓" : "السؤال التالي (Next) ←"}</button>
+          </div>
+        `;
+      } else {
+        stopQuestionTimer();
+        mcqContentHtml = filteredM.map((q, idx) => renderMcqCard(q, idx)).join("");
+      }
+
       bodyHtml = `
         <div class="toolbar">
           <div class="pill-group">
@@ -1757,17 +1916,16 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
           <div class="pill-group">
             <span class="stat-pill">النتيجة: <strong style="color:var(--green)">${correct.length} / ${solved.length}</strong></span>
             <span class="stat-pill">🔥 سلسلة: <strong>${saved.streak || 0}</strong></span>
-            <button class="btn ${ui.showAllExp ? "btn-primary" : ""}" id="btnToggleAllExp">
-              ${ui.showAllExp ? "إخفاء الشرح التلقائي" : "إظهار الشرح لكل الأسئلة"}
+            <button class="btn btn-sm ${ui.mcqSingleMode ? "btn-primary" : ""}" id="btnToggleSingleMcq">
+              ${ui.mcqSingleMode ? "📜 عرض الكل" : "🎯 سؤال بسؤال"}
             </button>
-            <button class="btn" id="btnResetLesson">🔄 إعادة حل الدرس</button>
+            <button class="btn btn-sm ${ui.showAllExp ? "btn-primary" : ""}" id="btnToggleAllExp">
+              ${ui.showAllExp ? "إخفاء الشرح التلقائي" : "إظهار الشرح للكل"}
+            </button>
+            <button class="btn btn-sm" id="btnResetLesson">🔄 إعادة حل الدرس</button>
           </div>
         </div>
-        ${
-          filteredM.length
-            ? filteredM.map((q, idx) => renderMcqCard(q, idx)).join("")
-            : `<p style="color:var(--text-muted)">لا توجد أسئلة مطابقة لهذا الفلتر.</p>`
-        }
+        ${mcqContentHtml}
       `;
     }
 
@@ -1933,6 +2091,9 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
   function render() {
     updateStats();
     const root = document.getElementById("appRoot");
+    if (ui.view !== "lesson" || ui.lessonTab !== "mcq" || !ui.mcqSingleMode || ui.searchQuery.trim().length >= 2) {
+      stopQuestionTimer();
+    }
     if (ui.searchQuery.trim().length >= 2) {
       root.innerHTML = renderSearch();
     } else if (ui.view === "all_written") {
@@ -1983,6 +2144,7 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
       ui.lessonTab = "written";
       ui.writtenGradeFilter = "all";
       ui.mcqFilter = "all";
+      ui.mcqIndex = 0;
       ui.searchQuery = "";
       document.getElementById("globalSearch").value = "";
       document.getElementById("clearSearch").classList.add("hidden");
@@ -2136,6 +2298,21 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     const mfBtn = t.closest("[data-mfilter]");
     if (mfBtn) {
       ui.mcqFilter = mfBtn.getAttribute("data-mfilter");
+      ui.mcqIndex = 0;
+      render();
+      return;
+    }
+
+    const stepBtn = t.closest("[data-mcq-step]");
+    if (stepBtn && !stepBtn.disabled) {
+      const delta = parseInt(stepBtn.getAttribute("data-mcq-step"), 10);
+      ui.mcqIndex = Math.max(0, ui.mcqIndex + delta);
+      render();
+      return;
+    }
+
+    if (t.closest("#btnToggleSingleMcq")) {
+      ui.mcqSingleMode = !ui.mcqSingleMode;
       render();
       return;
     }
@@ -2149,6 +2326,9 @@ window.DATA_SPECIAL = [{"module": "eye", "code": "06", "title": "06 Retina", "qu
     if (t.closest("#btnResetLesson")) {
       const mList = mcqByLesson[ui.lessonKey] || [];
       mList.forEach((q) => delete saved.mcqAnswers[q.uid]);
+      ui.mcqIndex = 0;
+      qTimerUid = null;
+      qTimerSec = 0;
       saveState();
       render();
       return;
